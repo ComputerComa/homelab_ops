@@ -1,0 +1,61 @@
+@page "/"
+@attribute [Authorize]
+@inject IncidentJournal Journal
+
+<PageTitle>Incidents · Homelab Ops</PageTitle>
+
+<div class="page-heading">
+    <div>
+        <h1>Incident history</h1>
+        <p>Investigations, fixes, and verification recorded by your automation.</p>
+    </div>
+    <RadzenButton Text="Refresh" Icon="refresh" ButtonStyle="ButtonStyle.Light" Click="LoadAsync" />
+</div>
+
+<RadzenCard Variant="Variant.Outlined" class="journal-card">
+    <RadzenDataGrid TItem="IncidentListItem" Data="incidents" AllowPaging="true" PageSize="15"
+                    EmptyText="No incidents recorded yet." IsLoading="loading">
+        <Columns>
+            <RadzenDataGridColumn TItem="IncidentListItem" Title="Incident">
+                <Template Context="incident">
+                    <a class="incident-link" href="@($"/incidents/{incident.Id}")">@incident.Title</a>
+                </Template>
+            </RadzenDataGridColumn>
+            <RadzenDataGridColumn TItem="IncidentListItem" Title="Status" Width="8rem">
+                <Template Context="incident">
+                    <RadzenBadge Text="@(incident.Resolved ? "Resolved" : "Open")"
+                                 BadgeStyle="@(incident.Resolved ? BadgeStyle.Success : BadgeStyle.Warning)" />
+                </Template>
+            </RadzenDataGridColumn>
+            <RadzenDataGridColumn TItem="IncidentListItem" Property="@nameof(IncidentListItem.Actor)" Title="Opened by" Width="9rem" />
+            <RadzenDataGridColumn TItem="IncidentListItem" Title="Opened (UTC)" Width="13rem">
+                <Template Context="incident">
+                    @incident.OpenedUtc.ToString("MMM d, yyyy HH:mm")
+                </Template>
+            </RadzenDataGridColumn>
+        </Columns>
+    </RadzenDataGrid>
+</RadzenCard>
+
+@code {
+    private IReadOnlyList<IncidentListItem> incidents = [];
+    private bool loading;
+
+    protected override Task OnInitializedAsync() => LoadAsync();
+
+    private async Task LoadAsync()
+    {
+        if (loading)
+            return;
+
+        loading = true;
+        try
+        {
+            incidents = await Journal.ListAsync();
+        }
+        finally
+        {
+            loading = false;
+        }
+    }
+}

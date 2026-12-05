@@ -1,0 +1,29 @@
+@inherits LayoutComponentBase
+
+<header class="site-header">
+    <div class="site-header-inner">
+        <a class="brand" href="/"><RadzenIcon Icon="dns" /> Homelab Ops</a>
+        <AuthorizeView>
+            <Authorized>
+                <div class="account-links">
+                    <a href="/Account/Manage">Account</a>
+                    <form action="/Account/Logout" method="post">
+                        <AntiforgeryToken />
+                        <input type="hidden" name="returnUrl" value="Account/Login" />
+                        <button type="submit">Log out</button>
+                    </form>
+                </div>
+            </Authorized>
+        </AuthorizeView>
+    </div>
+</header>
+
+<main class="workspace">
+    @Body
+</main>
+
+<div id="blazor-error-ui" data-nosnippet>
+    The connection to the app was interrupted.
+    <a href="." class="reload">Reload</a>
+    <button type="button" class="dismiss" aria-label="Dismiss">×</button>
+</div>

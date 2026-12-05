@@ -1,0 +1,26 @@
+using HomelabOps.Incidents;
+using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore;
+
+namespace HomelabOps.Data;
+
+public class ApplicationDbContext(DbContextOptions<ApplicationDbContext> options) : IdentityDbContext<ApplicationUser>(options)
+{
+    public DbSet<Incident> Incidents => Set<Incident>();
+    public DbSet<IncidentEntry> IncidentEntries => Set<IncidentEntry>();
+
+    protected override void OnModelCreating(ModelBuilder builder)
+    {
+        base.OnModelCreating(builder);
+
+        builder.Entity<Incident>().HasIndex(incident => incident.OpenedUtc);
+        builder.Entity<Incident>().HasMany(incident => incident.Entries).WithOne()
+            .HasForeignKey(entry => entry.IncidentId).OnDelete(DeleteBehavior.Restrict);
+
+        var entries = builder.Entity<IncidentEntry>();
+        entries.Property(entry => entry.Section).HasConversion<string>();
+        entries.HasIndex(entry => new { entry.IncidentId, entry.OperationId }).IsUnique();
+        entries.HasIndex(entry => entry.IncidentId, "OneResolutionPerIncident")
+            .IsUnique().HasFilter("Section = 'Resolution'");
+    }
+}

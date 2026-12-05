@@ -1,0 +1,95 @@
+@page "/incidents/{Id:guid}"
+@attribute [Authorize]
+@inject IncidentJournal Journal
+@inject NavigationManager Navigation
+
+<PageTitle>@(incident?.Title ?? "Incident") · Homelab Ops</PageTitle>
+
+<a class="back-link" href="/">← Incident history</a>
+@if (incident is null)
+{
+    <h1>Incident not found</h1>
+}
+else
+{
+    var resolution = incident.Entries.SingleOrDefault(entry => entry.Section == IncidentSection.Resolution);
+    <div class="page-heading">
+        <div>
+            <div class="incident-title">
+                <h1>@incident.Title</h1>
+                <RadzenBadge Text="@(resolution is null ? "Open" : "Resolved")"
+                             BadgeStyle="@(resolution is null ? BadgeStyle.Warning : BadgeStyle.Success)" />
+            </div>
+            <p>Opened by @incident.Actor · @FormatUtc(incident.OpenedUtc)</p>
+        </div>
+        <RadzenButton Text="Refresh" Icon="refresh" ButtonStyle="ButtonStyle.Light" Click="LoadAsync" />
+    </div>
+
+    <RadzenCard Variant="Variant.Outlined" class="incident-overview">
+        <h2>Summary</h2>
+        <p class="record-text">@incident.Summary</p>
+    </RadzenCard>
+
+    @foreach (var section in Sections)
+    {
+        var entries = incident.Entries.Where(entry => entry.Section == section).ToList();
+        <RadzenCard Variant="Variant.Outlined" class="incident-section">
+            <h2>@section</h2>
+            @if (entries.Count == 0)
+            {
+                <p class="record-meta">No steps recorded.</p>
+            }
+            else
+            {
+                <ol class="step-list">
+                    @foreach (var entry in entries)
+                    {
+                        <li @key="entry.Id">
+                            <div class="record-meta">@entry.Actor · @FormatUtc(entry.RecordedUtc)</div>
+                            <dl>
+                                <dt>Action</dt>
+                                <dd class="record-text">@entry.Action</dd>
+                                <dt>Result</dt>
+                                <dd class="record-text">@entry.Result</dd>
+                            </dl>
+                        </li>
+                    }
+                </ol>
+            }
+        </RadzenCard>
+    }
+
+    @if (resolution is not null)
+    {
+        <RadzenCard Variant="Variant.Outlined" class="incident-section">
+            <h2>Resolution</h2>
+            <p class="record-meta">@resolution.Actor · @FormatUtc(resolution.RecordedUtc)</p>
+            <p class="record-text">@resolution.Result</p>
+        </RadzenCard>
+    }
+}
+
+@code {
+    private static readonly IncidentSection[] Sections =
+        [IncidentSection.Investigation, IncidentSection.Remediation, IncidentSection.Verification];
+
+    [Parameter] public Guid Id { get; set; }
+    private Incident? incident;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        await LoadAsync();
+        if (incident is null)
+            Navigation.NotFound();
+    }
+
+    private async Task LoadAsync()
+    {
+        var requestedId = Id;
+        var result = await Journal.FindAsync(requestedId);
+        if (requestedId == Id)
+            incident = result;
+    }
+
+    private static string FormatUtc(DateTime timestamp) => timestamp.ToString("MMM d, yyyy HH:mm:ss 'UTC'");
+}
