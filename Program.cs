@@ -1,6 +1,7 @@
 using Microsoft.AspNetCore.Components.Authorization;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
+using HomelabOps.Approvals;
 using HomelabOps.Components;
 using HomelabOps.Components.Account;
 using HomelabOps.Data;
@@ -15,9 +16,13 @@ builder.Services.AddRadzenComponents();
 builder.Services.AddHttpContextAccessor();
 builder.Services.AddSingleton<IncidentJournal>();
 builder.Services.AddSingleton<AgentTokens>();
+builder.Services.AddSingleton<SshRoutes>();
+builder.Services.AddSingleton<ApprovalQueue>();
+builder.Services.AddHostedService<SshApprovalWorker>();
 builder.Services.AddMcpServer()
     .WithHttpTransport(options => options.SessionMode = HttpServerSessionMode.Stateless)
-    .WithTools<IncidentTools>();
+    .WithTools<IncidentTools>()
+    .WithTools<ApprovalTools>();
 builder.Services.AddAuthentication()
     .AddScheme<AuthenticationSchemeOptions, AgentAuthentication>(AgentAuthentication.SchemeName, _ => { });
 builder.Services.AddAuthorization(options =>

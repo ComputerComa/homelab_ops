@@ -1,0 +1,113 @@
+@page "/approvals/{Id:guid}"
+@attribute [Authorize]
+@attribute [ExcludeFromInteractiveRouting]
+@inject ApprovalQueue Queue
+@inject NavigationManager Navigation
+
+<PageTitle>SSH request · Homelab Ops</PageTitle>
+
+<a class="back-link" href="/approvals">← Approvals</a>
+@if (request is null)
+{
+    <h1>Request not found</h1>
+}
+else
+{
+    var status = request.StatusAt(DateTime.UtcNow);
+    <div class="page-heading">
+        <div>
+            <h1>@request.Action</h1>
+            <p>@request.Target · Requested by @request.Agent</p>
+        </div>
+        <RadzenBadge Text="@status.ToString()" BadgeStyle="@(status == ApprovalState.Pending ? BadgeStyle.Warning : BadgeStyle.Secondary)" />
+    </div>
+
+    <RadzenCard Variant="Variant.Outlined" class="incident-section">
+        <h2>Request details</h2>
+        <dl>
+            <dt>Incident</dt>
+            <dd><a href="@($"/incidents/{request.IncidentId}")">View incident</a></dd>
+            <dt>Arguments</dt>
+            <dd><code class="record-text">@request.ArgumentsJson</code></dd>
+            <dt>Reason</dt>
+            <dd class="record-text">@request.Reason</dd>
+            <dt>Requested</dt>
+            <dd>@FormatUtc(request.RequestedUtc)</dd>
+            <dt>Expires</dt>
+            <dd>@FormatUtc(request.ExpiresUtc)</dd>
+            @if (request.DecidedUtc is { } decided)
+            {
+                <dt>Decision</dt>
+                <dd>@(request.State == ApprovalState.Denied ? "Denied" : "Approved") by @request.DecidedBy · @FormatUtc(decided)</dd>
+            }
+            @if (request.StartedUtc is { } started)
+            {
+                <dt>Started</dt>
+                <dd>@FormatUtc(started)</dd>
+            }
+            @if (request.Outcome is { } outcome)
+            {
+                <dt>Result</dt>
+                <dd>@outcome · @FormatUtc(request.FinishedUtc!.Value)</dd>
+            }
+        </dl>
+
+        @if (request.RouteFingerprint is null)
+        {
+            <RadzenAlert AlertStyle="AlertStyle.Info" ShowIcon="false">
+                This request has no configured SSH route. You can record a decision, and no SSH action will run.
+            </RadzenAlert>
+        }
+
+        @if (error is not null)
+        {
+            <p class="text-danger" role="alert">@error</p>
+        }
+
+        @if (status == ApprovalState.Pending)
+        {
+            <div class="token-controls">
+                <EditForm Model="request" method="post" FormName="approve-ssh" OnSubmit="ApproveAsync">
+                    <RadzenButton Text="Approve once" ButtonType="ButtonType.Submit" />
+                </EditForm>
+                <EditForm Model="request" method="post" FormName="deny-ssh" OnSubmit="DenyAsync">
+                    <RadzenButton Text="Deny" ButtonType="ButtonType.Submit" ButtonStyle="ButtonStyle.Danger" />
+                </EditForm>
+            </div>
+        }
+    </RadzenCard>
+}
+
+@code {
+    [Parameter] public Guid Id { get; set; }
+    [CascadingParameter] private HttpContext HttpContext { get; set; } = default!;
+    private ApprovalRequest? request;
+    private string? error;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        request = await Queue.FindAsync(Id);
+        if (request is null)
+            Navigation.NotFound();
+    }
+
+    private Task ApproveAsync() => DecideAsync(true);
+    private Task DenyAsync() => DecideAsync(false);
+
+    private async Task DecideAsync(bool approve)
+    {
+        if (HttpContext.User.Identity?.Name is not { } operatorName)
+            return;
+
+        if (await Queue.DecideAsync(Id, operatorName, approve))
+        {
+            Navigation.NavigateTo($"/approvals/{Id}");
+            return;
+        }
+
+        request = await Queue.FindAsync(Id);
+        error = "This request has already been decided or has expired.";
+    }
+
+    private static string FormatUtc(DateTime timestamp) => timestamp.ToString("MMM d, yyyy HH:mm:ss 'UTC'");
+}

@@ -1,0 +1,41 @@
+@page "/approvals"
+@attribute [Authorize]
+@inject ApprovalQueue Queue
+
+<PageTitle>Approvals · Homelab Ops</PageTitle>
+
+<div class="page-heading">
+    <div>
+        <h1>Approvals</h1>
+        <p>Review SSH actions requested by your automation.</p>
+    </div>
+    <RadzenButton Text="Refresh" Icon="refresh" ButtonStyle="ButtonStyle.Light" Click="LoadAsync" />
+</div>
+
+<RadzenCard Variant="Variant.Outlined" class="journal-card">
+    <RadzenDataGrid TItem="ApprovalRequest" Data="requests" AllowPaging="true" PageSize="15"
+                    EmptyText="No SSH requests yet.">
+        <Columns>
+            <RadzenDataGridColumn TItem="ApprovalRequest" Title="Action">
+                <Template Context="request">
+                    <a class="incident-link" href="@($"/approvals/{request.Id}")">@request.Action</a>
+                </Template>
+            </RadzenDataGridColumn>
+            <RadzenDataGridColumn TItem="ApprovalRequest" Property="@nameof(ApprovalRequest.Target)" Title="Target" />
+            <RadzenDataGridColumn TItem="ApprovalRequest" Property="@nameof(ApprovalRequest.Agent)" Title="Requested by" />
+            <RadzenDataGridColumn TItem="ApprovalRequest" Title="Status">
+                <Template Context="request">@request.StatusAt(DateTime.UtcNow)</Template>
+            </RadzenDataGridColumn>
+            <RadzenDataGridColumn TItem="ApprovalRequest" Title="Requested (UTC)" Width="13rem">
+                <Template Context="request">@request.RequestedUtc.ToString("MMM d, yyyy HH:mm")</Template>
+            </RadzenDataGridColumn>
+        </Columns>
+    </RadzenDataGrid>
+</RadzenCard>
+
+@code {
+    private List<ApprovalRequest> requests = [];
+
+    protected override Task OnInitializedAsync() => LoadAsync();
+    private async Task LoadAsync() => requests = await Queue.ListAsync();
+}

@@ -1,0 +1,105 @@
+using System.Text.Json;
+using System.Text.RegularExpressions;
+using HomelabOps.Data;
+using HomelabOps.Incidents;
+using Microsoft.Data.Sqlite;
+using Microsoft.EntityFrameworkCore;
+
+namespace HomelabOps.Approvals;
+
+public sealed partial class ApprovalQueue(IDbContextFactory<ApplicationDbContext> contexts, SshRoutes routes)
+{
+    public async Task<ApprovalRequest> SubmitAsync(Guid requestId, Guid incidentId, string agent, string target,
+        string action, string[]? arguments, string reason, CancellationToken ct)
+    {
+        if (requestId == Guid.Empty || incidentId == Guid.Empty)
+            throw new JournalException("Request and incident IDs must be nonempty UUIDs.");
+
+        if (target is null || action is null || !Identifier().IsMatch(target) || !Identifier().IsMatch(action))
+            throw new JournalException("Use lowercase target and action names with letters, numbers, or hyphens.");
+
+        arguments ??= [];
+        if (arguments.Length > 16 || arguments.Any(argument =>
+            argument is null || argument.Length > 256 || argument.Any(char.IsControl)))
+            throw new JournalException("Supply up to 16 arguments of at most 256 characters each, without control characters.");
+
+        reason = reason?.Trim() ?? "";
+        if (reason.Length is < 1 or > 2000)
+            throw new JournalException("A reason between 1 and 2,000 characters is required.");
+
+        var route = routes.Find(target, action);
+        var automatic = route?.Automatic is true;
+        var now = DateTime.UtcNow;
+        var request = new ApprovalRequest
+        {
+            Id = requestId,
+            IncidentId = incidentId,
+            Agent = agent,
+            Target = target,
+            Action = action,
+            ArgumentsJson = JsonSerializer.Serialize(arguments),
+            Reason = reason,
+            RouteFingerprint = route?.Fingerprint,
+            RequestedUtc = now,
+            ExpiresUtc = now.AddMinutes(15),
+            State = automatic ? ApprovalState.Approved : ApprovalState.Pending,
+            DecidedBy = automatic ? "Automatic SSH policy" : null,
+            DecidedUtc = automatic ? now : null
+        };
+
+        await using var db = await contexts.CreateDbContextAsync(ct);
+        db.ApprovalRequests.Add(request);
+        try
+        {
+            await db.SaveChangesAsync(ct);
+            return request;
+        }
+        catch (DbUpdateException error) when (error.InnerException is SqliteException { SqliteExtendedErrorCode: 787 })
+        {
+            throw new JournalException("Incident not found.");
+        }
+        catch (DbUpdateException error) when (error.InnerException is SqliteException { SqliteExtendedErrorCode: 1555 or 2067 })
+        {
+            var existing = await db.ApprovalRequests.AsNoTracking().SingleAsync(item => item.Id == requestId, ct);
+            if (existing.IncidentId != incidentId || existing.Agent != agent || existing.Target != target ||
+                existing.Action != action || existing.ArgumentsJson != request.ArgumentsJson || existing.Reason != reason)
+                throw new JournalException("This request ID is already in use.");
+
+            return existing;
+        }
+    }
+
+    public async Task<ApprovalRequest?> FindAsync(Guid id, string? agent = null, CancellationToken ct = default)
+    {
+        await using var db = await contexts.CreateDbContextAsync(ct);
+        return await db.ApprovalRequests.AsNoTracking()
+            .SingleOrDefaultAsync(item => item.Id == id && (agent == null || item.Agent == agent), ct);
+    }
+
+    public async Task<List<ApprovalRequest>> ListAsync(Guid? incidentId = null)
+    {
+        await using var db = await contexts.CreateDbContextAsync();
+        var query = db.ApprovalRequests.AsNoTracking();
+        if (incidentId is { } id)
+            return await query.Where(item => item.IncidentId == id).OrderByDescending(item => item.RequestedUtc).ToListAsync();
+
+        return await query.OrderByDescending(item => item.State == ApprovalState.Pending && item.ExpiresUtc > DateTime.UtcNow)
+            .ThenByDescending(item => item.RequestedUtc).ToListAsync();
+    }
+
+    public async Task<bool> DecideAsync(Guid id, string operatorName, bool approve)
+    {
+        await using var db = await contexts.CreateDbContextAsync();
+        var now = DateTime.UtcNow;
+        var state = approve ? ApprovalState.Approved : ApprovalState.Denied;
+        var updated = await db.ApprovalRequests.Where(item => item.Id == id &&
+                item.State == ApprovalState.Pending && item.ExpiresUtc > now)
+            .ExecuteUpdateAsync(set => set.SetProperty(item => item.State, state)
+                .SetProperty(item => item.DecidedBy, operatorName)
+                .SetProperty(item => item.DecidedUtc, now));
+        return updated == 1;
+    }
+
+    [GeneratedRegex(@"\A[a-z0-9][a-z0-9-]{0,63}\z")]
+    private static partial Regex Identifier();
+}

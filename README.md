@@ -44,3 +44,42 @@ For n8n, configure the MCP Client node, or the MCP Client Tool node for an AI wo
 Generate an incident UUID before opening it and an operation UUID for each step or resolution. Persist these IDs in the workflow and reuse them with the original arguments when retrying. An identical retry returns the original record ID. Reusing an ID with different content returns a tool error.
 
 Use Investigation for checks and findings, Remediation for changes and their effects, and Verification for follow-up checks and observed outcomes. Resolving an incident appends a single resolution record. You can append additional evidence to a resolved incident. Operators can view all incidents after signing in. The agent endpoint exposes only the three write tools above, and SQLite rejects updates and deletes on the journal tables.
+
+## SSH approvals
+
+Homelab Ops is the dispatcher. Hermes submits requests through the existing `/mcp` endpoint. Hermes can call `request_ssh_action` with a new `requestId` (UUID), an existing `incidentId`, a lowercase `target` and `action`, an `arguments` array of strings, and a `reason`. Reuse the UUID and arguments if retrying. Use `get_ssh_action_status` with that UUID to check the decision and result. An operator reviews the request under **Approvals**. Requests expire after 15 minutes and the incident links to the request, decision, and result.
+
+SSH execution is off by default. Requests submitted without an execution route can be reviewed in the UI but cannot execute, even if a route is added later. Submit a new request after configuring a route.
+
+To connect a test LXC, install the OpenSSH client alongside the app and enroll the guest's host key in a dedicated known_hosts file. Give the app service account a dedicated private key readable only by that account. On the guest, authorize the corresponding public key for a non-root user with OpenSSH's `restrict` and a forced command. Configure the route on Homelab Ops, for example:
+
+```json
+{
+  "SshExecution": {
+    "Enabled": true,
+    "Targets": {
+      "test-lxc": {
+        "Host": "10.0.10.99",
+        "Port": 22,
+        "User": "hermes-ops",
+        "KeyFile": "/etc/homelab-ops/ssh/test-lxc",
+        "KnownHostsFile": "/etc/homelab-ops/ssh/known_hosts",
+        "Actions": {
+          "service-status": "Automatic",
+          "service-restart": "Approval"
+        }
+      }
+    }
+  }
+}
+```
+
+The app sends no SSH remote command. The restricted guest entry point reads exactly one JSON line from stdin, for example:
+
+```json
+{"requestId":"097dd3d2-e24f-4855-9e5e-5fcef713f9c9","incidentId":"b0ef4ed6-049b-4494-a3b4-e38caede9e35","action":"service-status","arguments":["example.service"]}
+```
+
+The guest entry point must match action names to fixed operations, validate all arguments against its own policy, and return a meaningful exit code. It must never interpret input as shell text. Grant sudo only to the guest-side wrappers that require it. Keep the execution key private to Homelab Ops. Check that the forced command works with stdin and without a TTY before enabling execution. The application pins host keys and records exit status without retaining raw SSH output. Requests interrupted after execution starts are marked unknown and are never automatically retried. Run one Homelab Ops instance per journal database.
+
+Phone approval notifications are a future companion-app feature. A push will link to the specific request for authenticated review. The web queue is the current approval surface.
