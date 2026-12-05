@@ -6,12 +6,18 @@ namespace HomelabOps.Data;
 
 public class ApplicationDbContext(DbContextOptions<ApplicationDbContext> options) : IdentityDbContext<ApplicationUser>(options)
 {
+    public DbSet<AgentCredential> AgentCredentials => Set<AgentCredential>();
     public DbSet<Incident> Incidents => Set<Incident>();
     public DbSet<IncidentEntry> IncidentEntries => Set<IncidentEntry>();
 
     protected override void OnModelCreating(ModelBuilder builder)
     {
         base.OnModelCreating(builder);
+
+        var agents = builder.Entity<AgentCredential>();
+        agents.HasKey(agent => agent.Name);
+        agents.Property(agent => agent.Name).UseCollation("NOCASE");
+        agents.HasIndex(agent => agent.TokenHash).IsUnique();
 
         builder.Entity<Incident>().HasIndex(incident => incident.OpenedUtc);
         builder.Entity<Incident>().HasMany(incident => incident.Entries).WithOne()

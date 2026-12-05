@@ -8,18 +8,18 @@ From the project directory with the .NET 10 SDK installed:
 
 ```powershell
 dotnet user-secrets set "Operator:SetupKey" ([Convert]::ToHexString([Security.Cryptography.RandomNumberGenerator]::GetBytes(32)))
-dotnet user-secrets set "Agents:Hermes" ([Convert]::ToHexString([Security.Cryptography.RandomNumberGenerator]::GetBytes(32)))
-dotnet user-secrets set "Agents:n8n" ([Convert]::ToHexString([Security.Cryptography.RandomNumberGenerator]::GetBytes(32)))
 dotnet run --launch-profile http
 ```
 
 Open http://localhost:5263. The first visit takes you to setup, where you enter the setup key and choose the operator email and password. Use dotnet user-secrets list to retrieve the key locally. Setup signs you in and closes once the account is created. Remove the setup key after completion.
 
-For a hosted instance, use HTTPS and set secrets through your deployment environment as `Operator__SetupKey`, `Agents__Hermes`, and `Agents__n8n`. Set `ConnectionStrings__DefaultConnection` to a durable SQLite file path with `Foreign Keys=True`. The default database is `homelab.db` in the working directory.
+For a hosted instance, use HTTPS and set secrets through your deployment environment as `Operator__SetupKey`. Set `ConnectionStrings__DefaultConnection` to a durable SQLite file path with `Foreign Keys=True`. The default database is `homelab.db` in the working directory.
 
 ## Connect Hermes and n8n
 
-For Hermes, add the entry to `~/.hermes/config.yaml` and set `HOMELAB_OPS_TOKEN` in `~/.hermes/.env` to the value of `Agents:Hermes`. Use the address reachable from the machine running Hermes.
+Open **MCP tokens** in the dashboard to create a named token. Copy it when it appears. The dashboard stores hashes and cannot show existing token values. Rotation replaces the credential immediately, and revocation disables it. Existing `Agents` configuration entries are imported on startup when their names are new. After importing, you can remove those environment variables.
+
+For Hermes, add the entry to `~/.hermes/config.yaml` and set `HOMELAB_OPS_TOKEN` in `~/.hermes/.env` to the token you created for Hermes. Use the address reachable from the machine running Hermes.
 
 ```yaml
 mcp_servers:
@@ -29,7 +29,7 @@ mcp_servers:
       Authorization: "Bearer ${HOMELAB_OPS_TOKEN}"
 ```
 
-For n8n, configure the MCP Client node, or the MCP Client Tool node for an AI workflow, with the same endpoint, Streamable HTTP transport, and Bearer authentication. Use the value configured for `Agents:n8n`. The server records the credential name as the actor for every write.
+For n8n, configure the MCP Client node, or the MCP Client Tool node for an AI workflow, with the same endpoint, Streamable HTTP transport, and Bearer authentication. Use the token you created for n8n. The server records the credential name as the actor for every write.
 
 [Hermes MCP setup](https://hermes-agent.nousresearch.com/docs/user-guide/features/mcp) · [n8n MCP Client](https://docs.n8n.io/integrations/builtin/core-nodes/n8n-nodes-langchain.mcpclient/) · [n8n MCP Client Tool](https://docs.n8n.io/integrations/builtin/cluster-nodes/sub-nodes/n8n-nodes-langchain.toolmcp/)
 

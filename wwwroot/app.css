@@ -99,3 +99,7 @@ body { margin: 0; color: #182235; background: #f5f7fb; }
 }
 
 .setup-card { max-width: 34rem; margin-inline: auto; }
+
+.token-controls { display: flex; align-items: center; gap: .5rem; flex-wrap: wrap; }
+.token-controls .form-control { width: min(100%, 22rem); }
+.issued-token input { max-width: 45rem; }

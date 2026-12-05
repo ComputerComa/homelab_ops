@@ -14,6 +14,7 @@ var builder = WebApplication.CreateBuilder(args);
 builder.Services.AddRadzenComponents();
 builder.Services.AddHttpContextAccessor();
 builder.Services.AddSingleton<IncidentJournal>();
+builder.Services.AddSingleton<AgentTokens>();
 builder.Services.AddMcpServer()
     .WithHttpTransport(options => options.SessionMode = HttpServerSessionMode.Stateless)
     .WithTools<IncidentTools>();
@@ -58,6 +59,7 @@ var app = builder.Build();
 await using (var scope = app.Services.CreateAsyncScope())
 {
     await scope.ServiceProvider.GetRequiredService<ApplicationDbContext>().Database.MigrateAsync();
+    await app.Services.GetRequiredService<AgentTokens>().ImportConfiguredTokensAsync(app.Configuration);
 
 }
 

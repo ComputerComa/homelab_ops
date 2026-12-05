@@ -1,0 +1,136 @@
+@page "/mcp-tokens"
+@attribute [Authorize]
+@inject AgentTokens Tokens
+@inject NavigationManager Navigation
+
+<PageTitle>MCP tokens · Homelab Ops</PageTitle>
+
+<div class="page-heading">
+    <div>
+        <h1>MCP tokens</h1>
+        <p>Give each automation its own token. The token name appears on incident entries.</p>
+        <p>MCP endpoint <code>@(new Uri(new Uri(Navigation.BaseUri), "mcp"))</code></p>
+    </div>
+</div>
+
+<RadzenCard Variant="Variant.Outlined" class="incident-section">
+    <form @onsubmit="CreateAsync" @onsubmit:preventDefault>
+        <label for="agent-name" class="form-label">Token name</label>
+        <div class="token-controls">
+            <input id="agent-name" class="form-control" placeholder="e.g. Hermes" maxlength="80"
+                   required @bind="name" @bind:event="oninput" autocomplete="off" />
+            <RadzenButton Text="Create token" ButtonType="ButtonType.Submit" Disabled="busy" />
+        </div>
+    </form>
+
+    @if (error is not null)
+    {
+        <p class="text-danger mt-3" role="alert">@error</p>
+    }
+
+    @if (issued is not null)
+    {
+        <div class="issued-token mt-3" role="status">
+            <label for="issued-token" class="form-label">New token for @issued.Name</label>
+            <input id="issued-token" class="form-control font-monospace" value="@issued.Token" readonly
+                   autocomplete="off" spellcheck="false" />
+            <p class="form-text">Copy this token into your MCP client as a Bearer credential. It is shown only here.</p>
+            <RadzenButton Text="Hide token" ButtonStyle="ButtonStyle.Light" Click="HideToken" />
+        </div>
+    }
+</RadzenCard>
+
+<RadzenCard Variant="Variant.Outlined" class="incident-section">
+    <h2>Existing tokens</h2>
+    <RadzenDataGrid TItem="AgentTokenInfo" Data="agents" EmptyText="No tokens yet.">
+        <Columns>
+            <RadzenDataGridColumn TItem="AgentTokenInfo" Property="@nameof(AgentTokenInfo.Name)" Title="Name" />
+            <RadzenDataGridColumn TItem="AgentTokenInfo" Title="Status">
+                <Template Context="agent">
+                    <RadzenBadge Text="@(agent.Revoked ? "Revoked" : "Active")"
+                                 BadgeStyle="@(agent.Revoked ? BadgeStyle.Secondary : BadgeStyle.Success)" />
+                </Template>
+            </RadzenDataGridColumn>
+            <RadzenDataGridColumn TItem="AgentTokenInfo" Title="Actions">
+                <Template Context="agent">
+                    <div class="token-controls">
+                        <RadzenButton Text="Rotate" ButtonStyle="ButtonStyle.Light" Disabled="busy"
+                                      Click="@(() => Confirm(agent.Name, TokenChange.Rotate))" />
+                        @if (!agent.Revoked)
+                        {
+                            <RadzenButton Text="Revoke" ButtonStyle="ButtonStyle.Danger" Disabled="busy"
+                                          Click="@(() => Confirm(agent.Name, TokenChange.Revoke))" />
+                        }
+                    </div>
+                </Template>
+            </RadzenDataGridColumn>
+        </Columns>
+    </RadzenDataGrid>
+
+    @if (pending is { } change)
+    {
+        <div class="mt-3">
+            <p>@change.Action token for <strong>@change.Name</strong>? Its old token will stop working immediately.</p>
+            <RadzenButton Text="@($"Confirm {change.Action.ToString().ToLowerInvariant()}")" Disabled="busy" Click="ApplyAsync" />
+            <RadzenButton Text="Cancel" ButtonStyle="ButtonStyle.Light" Disabled="busy" Click="Cancel" />
+        </div>
+    }
+</RadzenCard>
+
+@code {
+    private enum TokenChange { Rotate, Revoke }
+
+    private List<AgentTokenInfo> agents = [];
+    private (string Name, TokenChange Action)? pending;
+    private IssuedAgentToken? issued;
+    private string? error;
+    private string name = "";
+    private bool busy;
+
+    protected override async Task OnInitializedAsync() => agents = await Tokens.ListAsync();
+
+    private void Confirm(string agentName, TokenChange action) => pending = (agentName, action);
+    private void Cancel() => pending = null;
+    private void HideToken() => issued = null;
+
+    private Task CreateAsync() => SaveAsync(async () =>
+    {
+        issued = await Tokens.CreateAsync(name);
+        name = "";
+    });
+
+    private Task ApplyAsync() => SaveAsync(async () =>
+    {
+        if (pending is not { } change)
+            return;
+
+        if (change.Action == TokenChange.Rotate)
+            issued = await Tokens.RotateAsync(change.Name);
+        else
+            await Tokens.RevokeAsync(change.Name);
+    });
+
+    private async Task SaveAsync(Func<Task> save)
+    {
+        if (busy)
+            return;
+
+        busy = true;
+        error = null;
+        issued = null;
+        try
+        {
+            await save();
+            pending = null;
+            agents = await Tokens.ListAsync();
+        }
+        catch (JournalException exception)
+        {
+            error = exception.Message;
+        }
+        finally
+        {
+            busy = false;
+        }
+    }
+}

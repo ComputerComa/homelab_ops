@@ -1,6 +1,4 @@
 using System.Security.Claims;
-using System.Security.Cryptography;
-using System.Text;
 using System.Text.Encodings.Web;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.Extensions.Options;
@@ -11,28 +9,22 @@ public sealed class AgentAuthentication(
     IOptionsMonitor<AuthenticationSchemeOptions> options,
     ILoggerFactory logger,
     UrlEncoder encoder,
-    IConfiguration configuration) : AuthenticationHandler<AuthenticationSchemeOptions>(options, logger, encoder)
+    AgentTokens tokens) : AuthenticationHandler<AuthenticationSchemeOptions>(options, logger, encoder)
 {
     public const string SchemeName = "IncidentAgent";
 
-    protected override Task<AuthenticateResult> HandleAuthenticateAsync()
+    protected override async Task<AuthenticateResult> HandleAuthenticateAsync()
     {
         var header = Request.Headers.Authorization.ToString();
         if (!header.StartsWith("Bearer ", StringComparison.OrdinalIgnoreCase))
-            return Task.FromResult(AuthenticateResult.NoResult());
+            return AuthenticateResult.NoResult();
 
-        var suppliedHash = Hash(header["Bearer ".Length..]);
-        foreach (var (name, token) in configuration.GetSection("Agents").GetChildren()
-                     .Select(agent => (agent.Key, agent.Value)))
-        {
-            if (token is { Length: >= 32 } && CryptographicOperations.FixedTimeEquals(suppliedHash, Hash(token)))
-            {
-                var identity = new ClaimsIdentity([new Claim(ClaimTypes.Name, name)], SchemeName);
-                return Task.FromResult(AuthenticateResult.Success(new AuthenticationTicket(new ClaimsPrincipal(identity), SchemeName)));
-            }
-        }
+        var actor = await tokens.AuthenticateAsync(header["Bearer ".Length..], Context.RequestAborted);
+        if (actor is null)
+            return AuthenticateResult.Fail("Invalid agent credential.");
 
-        return Task.FromResult(AuthenticateResult.Fail("Invalid agent credential."));
+        var identity = new ClaimsIdentity([new Claim(ClaimTypes.Name, actor)], SchemeName);
+        return AuthenticateResult.Success(new AuthenticationTicket(new ClaimsPrincipal(identity), SchemeName));
     }
 
     protected override Task HandleChallengeAsync(AuthenticationProperties properties)
@@ -40,6 +32,4 @@ public sealed class AgentAuthentication(
         Response.Headers.WWWAuthenticate = "Bearer";
         return base.HandleChallengeAsync(properties);
     }
-
-    private static byte[] Hash(string token) => SHA256.HashData(Encoding.UTF8.GetBytes(token));
 }
