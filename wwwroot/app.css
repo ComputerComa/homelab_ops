@@ -97,3 +97,5 @@ body { margin: 0; color: #182235; background: #f5f7fb; }
 @media (max-width: 540px) {
     .page-heading { flex-wrap: wrap; }
 }
+
+.setup-card { max-width: 34rem; margin-inline: auto; }

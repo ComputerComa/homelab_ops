@@ -50,6 +50,7 @@ builder.Services.AddIdentityCore<ApplicationUser>(options =>
     .AddSignInManager()
     .AddDefaultTokenProviders();
 
+builder.Services.AddScoped<OperatorSetup>();
 builder.Services.AddSingleton<IEmailSender<ApplicationUser>, IdentityNoOpEmailSender>();
 
 var app = builder.Build();
@@ -57,23 +58,7 @@ var app = builder.Build();
 await using (var scope = app.Services.CreateAsyncScope())
 {
     await scope.ServiceProvider.GetRequiredService<ApplicationDbContext>().Database.MigrateAsync();
-    var email = app.Configuration["Operator:Email"];
-    var password = app.Configuration["Operator:Password"];
-    if (!string.IsNullOrWhiteSpace(email) && !string.IsNullOrWhiteSpace(password))
-    {
-        var users = scope.ServiceProvider.GetRequiredService<UserManager<ApplicationUser>>();
-        if (await users.FindByEmailAsync(email) is null)
-        {
-            var result = await users.CreateAsync(new ApplicationUser
-            {
-                UserName = email,
-                Email = email,
-                EmailConfirmed = true
-            }, password);
-            if (!result.Succeeded)
-                throw new InvalidOperationException(string.Join(" ", result.Errors.Select(error => error.Description)));
-        }
-    }
+
 }
 
 // Configure the HTTP request pipeline.

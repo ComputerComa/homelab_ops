@@ -7,6 +7,7 @@
 
 @inject UserManager<ApplicationUser> UserManager
 @inject SignInManager<ApplicationUser> SignInManager
+@inject OperatorSetup Setup
 @inject ILogger<Login> Logger
 @inject NavigationManager NavigationManager
 @inject IdentityRedirectManager RedirectManager
@@ -69,8 +70,17 @@
     protected override async Task OnInitializedAsync()
     {
         Input ??= new();
-
         editContext = new EditContext(Input);
+
+        if (HttpMethods.IsGet(HttpContext.Request.Method) && await Setup.IsAvailableAsync())
+        {
+            RedirectManager.RedirectTo("/Account/Setup");
+            return;
+        }
+
+
+
+
 
         if (HttpMethods.IsGet(HttpContext.Request.Method))
         {

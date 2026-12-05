@@ -1,0 +1,83 @@
+@page "/Account/Setup"
+@using System.ComponentModel.DataAnnotations
+@using HomelabOps.Data
+@using Microsoft.AspNetCore.Identity
+@inject OperatorSetup OperatorProvisioning
+@inject SignInManager<ApplicationUser> SignIn
+@inject IdentityRedirectManager Redirect
+
+<PageTitle>Set up Homelab Ops</PageTitle>
+
+<RadzenCard Variant="Variant.Outlined" class="setup-card">
+    <h1>Set up Homelab Ops</h1>
+    <p>Create the operator account for your incident dashboard.</p>
+    <EditForm Model="Input" method="post" FormName="operator-setup" OnValidSubmit="CompleteAsync">
+        <DataAnnotationsValidator />
+        <ValidationSummary class="text-danger" role="alert" />
+        @if (error is not null)
+        {
+            <p class="text-danger" role="alert">@error</p>
+        }
+        <div class="mb-3">
+            <label for="setup-key" class="form-label">Setup key</label>
+            <input id="setup-key" type="password" class="form-control" autocomplete="off" name="Input.Key" required />
+            <div class="form-text">Use the setup key provided by your installer.</div>
+        </div>
+        <div class="mb-3">
+            <label for="setup-email" class="form-label">Email</label>
+            <InputText id="setup-email" type="email" class="form-control" autocomplete="username" @bind-Value="Input.Email" />
+        </div>
+        <div class="mb-3">
+            <label for="setup-password" class="form-label">Password</label>
+            <input id="setup-password" type="password" class="form-control" autocomplete="new-password" name="Input.Password" required />
+        </div>
+        <div class="mb-3">
+            <label for="setup-confirm" class="form-label">Confirm password</label>
+            <input id="setup-confirm" type="password" class="form-control" autocomplete="new-password" name="Input.Confirmation" required />
+        </div>
+        <RadzenButton Text="Create account and sign in" ButtonType="ButtonType.Submit" />
+    </EditForm>
+</RadzenCard>
+
+@code {
+    private string? error;
+
+    [SupplyParameterFromForm]
+    private SetupInput Input { get; set; } = default!;
+
+    protected override async Task OnInitializedAsync()
+    {
+        Input ??= new();
+        if (!await OperatorProvisioning.IsAvailableAsync())
+            Redirect.RedirectTo("/Account/Login");
+    }
+
+    private async Task CompleteAsync()
+    {
+        var (user, result) = await OperatorProvisioning.CompleteAsync(Input.Key, Input.Email.Trim(), Input.Password);
+        if (user is null)
+        {
+            error = string.Join(" ", result.Errors.Select(item => item.Description));
+            Input.Key = Input.Password = Input.Confirmation = "";
+            return;
+        }
+
+        await SignIn.SignInAsync(user, isPersistent: false);
+        Redirect.RedirectTo("/");
+    }
+
+    private sealed class SetupInput
+    {
+        [Required, StringLength(256)]
+        public string Key { get; set; } = "";
+
+        [Required, EmailAddress, StringLength(256)]
+        public string Email { get; set; } = "";
+
+        [Required, StringLength(128), DataType(DataType.Password)]
+        public string Password { get; set; } = "";
+
+        [Required, Compare(nameof(Password)), DataType(DataType.Password)]
+        public string Confirmation { get; set; } = "";
+    }
+}

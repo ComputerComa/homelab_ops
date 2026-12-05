@@ -7,16 +7,15 @@ An append-only incident journal for Hermes and n8n. Operators sign in to a Blazo
 From the project directory with the .NET 10 SDK installed:
 
 ```powershell
-dotnet user-secrets set "Operator:Email" "operator@example.net"
-dotnet user-secrets set "Operator:Password" "<strong password>"
+dotnet user-secrets set "Operator:SetupKey" ([Convert]::ToHexString([Security.Cryptography.RandomNumberGenerator]::GetBytes(32)))
 dotnet user-secrets set "Agents:Hermes" ([Convert]::ToHexString([Security.Cryptography.RandomNumberGenerator]::GetBytes(32)))
 dotnet user-secrets set "Agents:n8n" ([Convert]::ToHexString([Security.Cryptography.RandomNumberGenerator]::GetBytes(32)))
 dotnet run --launch-profile http
 ```
 
-Open http://localhost:5263 and sign in. The app applies the database migrations and creates the configured operator on startup. You can remove the bootstrap password after the first successful sign-in. Changing it in configuration does not reset a previously created account.
+Open http://localhost:5263. The first visit takes you to setup, where you enter the setup key and choose the operator email and password. Use dotnet user-secrets list to retrieve the key locally. Setup signs you in and closes once the account is created. Remove the setup key after completion.
 
-For a hosted instance, use HTTPS and set secrets through your deployment environment as `Operator__Email`, `Operator__Password`, `Agents__Hermes`, and `Agents__n8n`. Set `ConnectionStrings__DefaultConnection` to a durable SQLite file path with `Foreign Keys=True`. The default database is `homelab.db` in the working directory.
+For a hosted instance, use HTTPS and set secrets through your deployment environment as `Operator__SetupKey`, `Agents__Hermes`, and `Agents__n8n`. Set `ConnectionStrings__DefaultConnection` to a durable SQLite file path with `Foreign Keys=True`. The default database is `homelab.db` in the working directory.
 
 ## Connect Hermes and n8n
 
