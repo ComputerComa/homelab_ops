@@ -9,7 +9,7 @@ public sealed class AgentAuthentication(
     IOptionsMonitor<AuthenticationSchemeOptions> options,
     ILoggerFactory logger,
     UrlEncoder encoder,
-    AgentTokens tokens) : AuthenticationHandler<AuthenticationSchemeOptions>(options, logger, encoder)
+    AgentTokens tokens, IServiceProvider services) : AuthenticationHandler<AuthenticationSchemeOptions>(options, logger, encoder)
 {
     public const string SchemeName = "IncidentAgent";
 
@@ -29,7 +29,9 @@ public sealed class AgentAuthentication(
 
     protected override Task HandleChallengeAsync(AuthenticationProperties properties)
     {
-        Response.Headers.WWWAuthenticate = "Bearer";
+        var oauth = services.GetService<HomelabOps.OAuth.McpOAuth>();
+        Response.Headers.WWWAuthenticate = oauth is null ? "Bearer" :
+            $"Bearer resource_metadata=\"{new Uri(oauth.Issuer, "/.well-known/oauth-protected-resource/mcp")}\"";
         return base.HandleChallengeAsync(properties);
     }
 }

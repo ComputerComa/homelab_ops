@@ -83,3 +83,9 @@ The app sends no SSH remote command. The restricted guest entry point reads exac
 The guest entry point must match action names to fixed operations, validate all arguments against its own policy, and return a meaningful exit code. It must never interpret input as shell text. Grant sudo only to the guest-side wrappers that require it. Keep the execution key private to Homelab Ops. Check that the forced command works with stdin and without a TTY before enabling execution. The application pins host keys and records exit status without retaining raw SSH output. Requests interrupted after execution starts are marked unknown and are never automatically retried. Run one Homelab Ops instance per journal database.
 
 Phone approval notifications are a future companion-app feature. A push will link to the specific request for authenticated review. The web queue is the current approval surface.
+
+## Junctio OAuth
+
+Set `McpOAuth__Issuer` to the trusted HTTPS origin that serves LabOps, `McpOAuth__JunctioOrigin` to Junctio's HTTPS origin, and `McpOAuth__TrustedProxy` to the address of the TLS reverse proxy. Set `McpOAuth__CertificatePath` to a persistent PKCS#12 file with an RSA signing and encryption key readable by the LabOps service account. Use `McpOAuth__CertificatePassword` if the file is password-protected. The reverse proxy must forward the HTTPS scheme. Keep the signing key and SQLite database across deployments.
+
+In Junctio, set the upstream URL to the HTTPS LabOps origin plus `/mcp`, select OAuth, leave the client ID and secret blank, and authorize with a LabOps operator account. LabOps permits dynamic registration for Junctio's upstream callback and restricts the resulting credentials to its MCP resource. Existing static agent tokens remain available.
