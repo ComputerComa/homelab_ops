@@ -29,7 +29,11 @@
         </div>
         <div class="mb-3">
             <label for="setup-password" class="form-label">Password</label>
-            <input id="setup-password" type="password" class="form-control" autocomplete="new-password" name="Input.Password" required />
+            <input id="setup-password" type="password" class="form-control" autocomplete="new-password"
+                   name="Input.Password" minlength="6" maxlength="128" aria-describedby="password-requirements" required />
+            <div id="password-requirements" class="form-text">
+                Use 6 to 128 characters, with at least one uppercase letter, one lowercase letter, one number, and one symbol.
+            </div>
         </div>
         <div class="mb-3">
             <label for="setup-confirm" class="form-label">Confirm password</label>
