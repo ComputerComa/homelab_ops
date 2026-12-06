@@ -1,6 +1,7 @@
 @page "/"
 @attribute [Authorize]
 @inject IncidentJournal Journal
+@inject IncidentActorNames ActorNames
 
 <PageTitle>Incidents · Homelab Ops</PageTitle>
 
@@ -27,7 +28,9 @@
                                  BadgeStyle="@(incident.Resolved ? BadgeStyle.Success : BadgeStyle.Warning)" />
                 </Template>
             </RadzenDataGridColumn>
-            <RadzenDataGridColumn TItem="IncidentListItem" Property="@nameof(IncidentListItem.Actor)" Title="Opened by" Width="9rem" />
+            <RadzenDataGridColumn TItem="IncidentListItem" Property="@nameof(IncidentListItem.Actor)" Title="Opened by" Width="9rem">
+                <Template Context="incident">@ActorNames.Display(incident.Actor)</Template>
+            </RadzenDataGridColumn>
             <RadzenDataGridColumn TItem="IncidentListItem" Title="Opened (UTC)" Width="13rem">
                 <Template Context="incident">
                     @incident.OpenedUtc.ToString("MMM d, yyyy HH:mm")

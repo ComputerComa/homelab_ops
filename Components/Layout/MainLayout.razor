@@ -1,11 +1,13 @@
+@using System.Reflection
 @inherits LayoutComponentBase
 
 <header class="site-header">
     <div class="site-header-inner">
         <a class="brand" href="/"><RadzenIcon Icon="dns" /> Homelab Ops</a>
-        <AuthorizeView>
-            <Authorized>
-                <div class="account-links">
+        <div class="account-links">
+            <button id="theme-toggle" type="button" aria-label="Toggle dark mode" aria-pressed="false"><RadzenIcon Icon="contrast" /></button>
+            <AuthorizeView>
+                <Authorized>
                     <a href="/approvals">Approvals</a>
                     <a href="/mcp-tokens">MCP tokens</a>
                     <a href="/Account/Manage">Account</a>
@@ -14,9 +16,9 @@
                         <input type="hidden" name="returnUrl" value="Account/Login" />
                         <button type="submit">Log out</button>
                     </form>
-                </div>
-            </Authorized>
-        </AuthorizeView>
+                </Authorized>
+            </AuthorizeView>
+        </div>
     </div>
 </header>
 
@@ -24,8 +26,17 @@
     @Body
 </main>
 
+<footer class="workspace pt-0">
+    <small class="record-meta" id="app-version">LabOps @Version</small>
+</footer>
+
 <div id="blazor-error-ui" data-nosnippet>
     The connection to the app was interrupted.
     <a href="." class="reload">Reload</a>
     <button type="button" class="dismiss" aria-label="Dismiss">×</button>
 </div>
+
+@code {
+    private static readonly string Version = typeof(App).Assembly
+        .GetCustomAttribute<AssemblyInformationalVersionAttribute>()!.InformationalVersion.Split('+')[0];
+}

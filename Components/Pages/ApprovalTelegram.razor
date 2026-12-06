@@ -1,0 +1,68 @@
+@page "/approvals/telegram"
+@attribute [Authorize]
+@attribute [ExcludeFromInteractiveRouting]
+@inject ApprovalTelegramSettings Telegram
+
+<PageTitle>Telegram alerts · Homelab Ops</PageTitle>
+
+<a class="back-link" href="/approvals">← Approvals</a>
+<div class="page-heading">
+    <h1>Telegram alerts</h1>
+</div>
+
+<RadzenCard Variant="Variant.Outlined" class="journal-card">
+    <p>Create a bot with <a href="https://t.me/BotFather" target="_blank" rel="noopener noreferrer">BotFather</a>,
+        then open the bot's chat and tap <strong>Start</strong>. Enter the bot token and the numeric ID of the chat
+        that should receive approval alerts.</p>
+    <EditForm Model="Input" FormName="telegram-settings" method="post" OnSubmit="SaveAsync">
+        <div class="mb-3">
+            <label for="telegram-token">Bot token</label>
+            <input id="telegram-token" name="Input.Token" type="password" autocomplete="new-password" maxlength="256"
+                   class="form-control" placeholder="@(Configured ? "Leave blank to keep the saved token" : null)" />
+        </div>
+        <div class="mb-3">
+            <label for="telegram-chat">Chat ID</label>
+            <InputNumber id="telegram-chat" @bind-Value="Input.ChatId" class="form-control" />
+        </div>
+        <RadzenButton Text="Send test and save" ButtonType="ButtonType.Submit" />
+    </EditForm>
+    @if (message is not null)
+    {
+        <p class="mt-3" role="status">@message</p>
+    }
+</RadzenCard>
+
+@code {
+    [CascadingParameter] private HttpContext HttpContext { get; set; } = default!;
+    [SupplyParameterFromForm(FormName = "telegram-settings")] private TelegramInput Input { get; set; } = default!;
+    private bool Configured;
+    private string? message;
+
+    protected override async Task OnInitializedAsync()
+    {
+        HttpContext.Response.Headers.CacheControl = "no-store";
+        var savedChat = await Telegram.SavedChatAsync(HttpContext.RequestAborted);
+        Configured = savedChat is not null;
+        Input ??= new TelegramInput { ChatId = savedChat };
+    }
+
+    private async Task SaveAsync()
+    {
+        if (Input.ChatId is not { } chatId)
+        {
+            message = "Enter a Telegram chat ID.";
+            return;
+        }
+
+        var result = await Telegram.TestAndSaveAsync(Input.Token, chatId, HttpContext.RequestAborted);
+        Input.Token = null;
+        Configured |= result is null;
+        message = result ?? "Test sent. Telegram approval alerts are enabled.";
+    }
+
+    private sealed class TelegramInput
+    {
+        public string? Token { get; set; }
+        public long? ChatId { get; set; }
+    }
+}

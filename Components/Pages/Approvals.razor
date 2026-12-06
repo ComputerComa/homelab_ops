@@ -7,14 +7,18 @@
 <div class="page-heading">
     <div>
         <h1>Approvals</h1>
-        <p>Review SSH actions requested by your automation.</p>
+        <p>Review actions requested by your automation.</p>
     </div>
-    <RadzenButton Text="Refresh" Icon="refresh" ButtonStyle="ButtonStyle.Light" Click="LoadAsync" />
+    <div>
+        <a class="btn btn-outline-secondary" href="/approvals/devices">Approval devices</a>
+        <a class="btn btn-outline-secondary" href="/approvals/telegram">Telegram alerts</a>
+        <RadzenButton Text="Refresh" Icon="refresh" ButtonStyle="ButtonStyle.Light" Click="LoadAsync" />
+    </div>
 </div>
 
 <RadzenCard Variant="Variant.Outlined" class="journal-card">
     <RadzenDataGrid TItem="ApprovalRequest" Data="requests" AllowPaging="true" PageSize="15"
-                    EmptyText="No SSH requests yet.">
+                    EmptyText="No approval requests yet.">
         <Columns>
             <RadzenDataGridColumn TItem="ApprovalRequest" Title="Action">
                 <Template Context="request">

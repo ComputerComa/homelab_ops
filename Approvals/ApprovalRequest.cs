@@ -22,6 +22,7 @@ public sealed class ApprovalRequest
     public required string ArgumentsJson { get; init; }
     public required string Reason { get; init; }
     public string? RouteFingerprint { get; init; }
+    public bool External { get; init; }
     public DateTime RequestedUtc { get; init; }
     public DateTime ExpiresUtc { get; init; }
     public ApprovalState State { get; set; }
@@ -30,8 +31,9 @@ public sealed class ApprovalRequest
     public DateTime? StartedUtc { get; set; }
     public DateTime? FinishedUtc { get; set; }
     public string? Outcome { get; set; }
+    public DateTime? TelegramNotifiedUtc { get; set; }
 
     public ApprovalState StatusAt(DateTime now) =>
-        ExpiresUtc <= now && State is ApprovalState.Pending or ApprovalState.Approved
+        ExpiresUtc <= now && (State == ApprovalState.Pending || (!External && State == ApprovalState.Approved))
             ? ApprovalState.Expired : State;
 }

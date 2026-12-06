@@ -18,10 +18,28 @@ var oauth = McpOAuth.Configure(builder);
 builder.Services.AddRadzenComponents();
 builder.Services.AddHttpContextAccessor();
 builder.Services.AddSingleton<IncidentJournal>();
+builder.Services.AddSingleton<IncidentActorNames>();
 builder.Services.AddSingleton<AgentTokens>();
 builder.Services.AddSingleton<SshRoutes>();
 builder.Services.AddSingleton<ApprovalQueue>();
 builder.Services.AddHostedService<SshApprovalWorker>();
+builder.Services.AddSingleton<ApprovalDevices>();
+builder.Services.AddHttpClient("ApprovalPush", client => client.Timeout = TimeSpan.FromSeconds(15));
+builder.Services.AddHostedService<ApprovalPushWorker>();
+builder.Services.AddHttpClient("ApprovalTelegram", client => client.Timeout = TimeSpan.FromSeconds(10))
+    .RemoveAllLoggers()
+    .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false });
+builder.Services.AddSingleton<ApprovalTelegramSettings>();
+builder.Services.AddHostedService<ApprovalTelegramWorker>();
+builder.Services.AddSingleton<ApprovalCallbacks>();
+builder.Services.AddHttpClient("ApprovalCallback", client => client.Timeout = TimeSpan.FromSeconds(8))
+    .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler
+    {
+        AllowAutoRedirect = false,
+        UseCookies = false,
+        UseProxy = false
+    });
+builder.Services.AddHostedService<ApprovalCallbackWorker>();
 builder.Services.AddMcpServer()
     .WithHttpTransport(options => options.SessionMode = HttpServerSessionMode.Stateless)
     .WithTools<IncidentTools>()
@@ -94,7 +112,8 @@ else
     app.UseHsts();
 }
 app.UseWhen(context => !context.Request.Path.StartsWithSegments("/mcp") &&
-    !context.Request.Path.StartsWithSegments("/oauth") && !context.Request.Path.StartsWithSegments("/.well-known"), branch =>
+    !context.Request.Path.StartsWithSegments("/oauth") && !context.Request.Path.StartsWithSegments("/.well-known") &&
+    !context.Request.Path.StartsWithSegments("/api"), branch =>
     branch.UseStatusCodePagesWithReExecute("/not-found", createScopeForStatusCodePages: true));
 if (oauth is null)
     app.UseHttpsRedirection();
@@ -110,6 +129,7 @@ else
 app.UseAntiforgery();
 
 app.MapMcp("/mcp").RequireAuthorization("IncidentAgent");
+app.MapMobileApprovals();
 app.MapStaticAssets();
 app.MapRazorComponents<App>()
     .AddInteractiveServerRenderMode();
