@@ -5,7 +5,8 @@ public enum IncidentSection
     Investigation,
     Remediation,
     Verification,
-    Resolution
+    Resolution,
+    Note
 }
 
 public sealed class Incident

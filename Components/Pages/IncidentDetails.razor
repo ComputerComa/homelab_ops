@@ -4,6 +4,7 @@
 @inject IncidentActorNames ActorNames
 @inject ApprovalQueue Queue
 @inject NavigationManager Navigation
+@inject AuthenticationStateProvider Authentication
 
 <PageTitle>@(incident?.Title ?? "Incident") · Homelab Ops</PageTitle>
 
@@ -24,12 +25,62 @@ else
             </div>
             <p>Opened by @ActorNames.Display(incident.Actor) · @FormatUtc(incident.OpenedUtc)</p>
         </div>
-        <RadzenButton Text="Refresh" Icon="refresh" ButtonStyle="ButtonStyle.Light" Click="LoadAsync" />
+        <div class="d-flex gap-2 flex-wrap">
+            <RadzenButton Text="Add note" Click="@(() => BeginEntry(IncidentSection.Note))" Disabled="saving" />
+            @if (resolution is null)
+            {
+                <RadzenButton Text="Close incident" ButtonStyle="ButtonStyle.Secondary"
+                              Click="@(() => BeginEntry(IncidentSection.Resolution))" Disabled="saving" />
+            }
+            <RadzenButton Text="Refresh" Icon="refresh" ButtonStyle="ButtonStyle.Light" Click="LoadAsync" />
+        </div>
     </div>
 
     <RadzenCard Variant="Variant.Outlined" class="incident-overview">
         <h2>Summary</h2>
         <p class="record-text">@incident.Summary</p>
+    </RadzenCard>
+
+    @if (entrySection is { } selectedSection)
+    {
+        var closing = selectedSection == IncidentSection.Resolution;
+        <RadzenCard Variant="Variant.Outlined" class="incident-section">
+            <h2>@(closing ? "Close incident" : "Add note")</h2>
+            <EditForm Model="this" OnSubmit="SaveEntryAsync">
+                <label for="operator-entry">@(closing ? "Resolution summary (optional)" : "Note")</label>
+                <InputTextArea id="operator-entry" class="form-control mb-3" rows="4" maxlength="8000"
+                               @bind-Value="entryText" disabled="@saving" />
+                @if (entryError is not null)
+                {
+                    <p role="alert" class="text-danger">@entryError</p>
+                }
+                <div class="d-flex gap-2">
+                    <RadzenButton Text="@(closing ? "Confirm close" : "Save note")"
+                                  ButtonType="ButtonType.Submit" Disabled="saving" />
+                    <RadzenButton Text="Cancel" Click="CancelEntry" ButtonStyle="ButtonStyle.Light" Disabled="saving" />
+                </div>
+            </EditForm>
+        </RadzenCard>
+    }
+
+    <RadzenCard Variant="Variant.Outlined" class="incident-section">
+        <h2>Notes</h2>
+        @if (!incident.Entries.Any(entry => entry.Section == IncidentSection.Note))
+        {
+            <p class="record-meta">No notes yet.</p>
+        }
+        else
+        {
+            <ol class="step-list">
+                @foreach (var note in incident.Entries.Where(entry => entry.Section == IncidentSection.Note))
+                {
+                    <li @key="note.Id">
+                        <p class="record-meta">@ActorNames.Display(note.Actor) · @FormatUtc(note.RecordedUtc)</p>
+                        <p class="record-text">@note.Result</p>
+                    </li>
+                }
+            </ol>
+        }
     </RadzenCard>
 
     @foreach (var section in Sections)
@@ -97,9 +148,16 @@ else
     [Parameter] public Guid Id { get; set; }
     private Incident? incident;
     private List<ApprovalRequest> approvals = [];
+    private IncidentSection? entrySection;
+    private Guid entryOperationId;
+    private string? entryText;
+    private string? entryError;
+    private bool saving;
 
     protected override async Task OnParametersSetAsync()
     {
+        if (incident?.Id != Id)
+            CancelEntry();
         await LoadAsync();
         if (incident is null)
             Navigation.NotFound();
@@ -114,6 +172,65 @@ else
         {
             incident = result;
             approvals = requests;
+        }
+    }
+
+    private void BeginEntry(IncidentSection section)
+    {
+        if (entrySection == section)
+            return;
+
+        CancelEntry();
+        entrySection = section;
+        entryOperationId = Guid.NewGuid();
+    }
+
+    private void CancelEntry()
+    {
+        entrySection = null;
+        entryText = null;
+        entryError = null;
+    }
+
+    private async Task SaveEntryAsync()
+    {
+        if (saving || entrySection is not { } section)
+            return;
+
+        var incidentId = Id;
+        var operationId = entryOperationId;
+        var closing = section == IncidentSection.Resolution;
+        var text = entryText?.Trim();
+        if (string.IsNullOrEmpty(text) && !closing)
+        {
+            entryError = "Enter a note.";
+            return;
+        }
+
+        saving = true;
+        entryError = null;
+        try
+        {
+            var user = (await Authentication.GetAuthenticationStateAsync()).User;
+            if (user.Identity is not { IsAuthenticated: true, Name: { Length: > 0 } actor })
+                throw new JournalException("Sign in to update this incident.");
+
+            await Journal.AppendAsync(incidentId, operationId, section, closing ? "Incident resolved" : "Operator note",
+                string.IsNullOrEmpty(text) ? "Closed by operator." : text, actor, CancellationToken.None);
+            if (Id == incidentId && entryOperationId == operationId)
+            {
+                CancelEntry();
+                await LoadAsync();
+            }
+        }
+        catch (JournalException error)
+        {
+            if (Id == incidentId && entryOperationId == operationId)
+                entryError = error.Message;
+        }
+        finally
+        {
+            saving = false;
         }
     }
 
