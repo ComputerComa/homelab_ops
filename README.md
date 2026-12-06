@@ -131,3 +131,15 @@ Set `IncidentActors__HermesOAuthActor` to the authenticated Hermes OAuth actor i
 Set `ApprovalTelegram__BotToken` and `ApprovalTelegram__ChatId` in the LabOps service's private environment file. Start a private chat with the bot before sending alerts. LabOps uses the HTTPS OAuth issuer for the review link, or `ApprovalTelegram__PublicUrl` if configured. In a private bot chat, Telegram messages include **Yes** and **No** buttons for short requests. LabOps accepts taps only from the configured Telegram account. Longer requests must be opened in LabOps for approval. Use a dedicated bot so LabOps can receive button taps without another client consuming them.
 
 After verifying Telegram delivery, clear `MobilePush__FirebaseProjectId` to stop sending approval notifications to the Android companion.
+
+### Artemis health checks
+
+The `labops` SSH target uses [a forced entry point](deploy/labops-health-check.py) on its own container. The configured actions accept an empty arguments array and run automatically.
+
+| Action | Check |
+| --- | --- |
+| `service-status` | The `homelab-ops.service` systemd unit is active |
+| `web-listener-check` | The LabOps listener on `10.0.10.12:8080` accepts a TCP connection |
+| `disk-space-check` | The root filesystem has at least 10% space available |
+
+Call `request_ssh_action` with target `labops`, one of the action names above, and an existing incident ID. Read the check result with `get_ssh_action_status`.

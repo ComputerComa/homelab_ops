@@ -1,0 +1,18 @@
+{
+  "SshExecution": {
+    "Enabled": true,
+    "Targets": {
+      "labops": {
+        "Host": "127.0.0.1",
+        "User": "labops-checks",
+        "KeyFile": "/etc/homelab-ops/ssh/labops-health",
+        "KnownHostsFile": "/etc/homelab-ops/ssh/known_hosts",
+        "Actions": {
+          "service-status": "Automatic",
+          "web-listener-check": "Automatic",
+          "disk-space-check": "Automatic"
+        }
+      }
+    }
+  }
+}
