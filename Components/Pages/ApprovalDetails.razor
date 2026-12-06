@@ -4,7 +4,7 @@
 @inject ApprovalQueue Queue
 @inject NavigationManager Navigation
 
-<PageTitle>SSH request · Homelab Ops</PageTitle>
+<PageTitle>Approval request · Homelab Ops</PageTitle>
 
 <a class="back-link" href="/approvals">← Approvals</a>
 @if (request is null)
@@ -52,7 +52,13 @@ else
             }
         </dl>
 
-        @if (request.RouteFingerprint is null)
+        @if (request.External)
+        {
+            <RadzenAlert AlertStyle="AlertStyle.Info" ShowIcon="false">
+                The requesting workflow receives the decision and applies the action.
+            </RadzenAlert>
+        }
+        else if (request.RouteFingerprint is null)
         {
             <RadzenAlert AlertStyle="AlertStyle.Info" ShowIcon="false">
                 This request has no configured SSH route. You can record a decision, and no SSH action will run.

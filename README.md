@@ -82,4 +82,52 @@ The app sends no SSH remote command. The restricted guest entry point reads exac
 
 The guest entry point must match action names to fixed operations, validate all arguments against its own policy, and return a meaningful exit code. It must never interpret input as shell text. Grant sudo only to the guest-side wrappers that require it. Keep the execution key private to Homelab Ops. Check that the forced command works with stdin and without a TTY before enabling execution. The application pins host keys and records exit status without retaining raw SSH output. Requests interrupted after execution starts are marked unknown and are never automatically retried. Run one Homelab Ops instance per journal database.
 
-Phone approval notifications are a future companion-app feature. A push will link to the specific request for authenticated review. The web queue is the current approval surface.
+## Junctio OAuth
+
+Set `McpOAuth__Issuer` to the trusted HTTPS origin that serves LabOps, `McpOAuth__JunctioOrigin` to Junctio's HTTPS origin, and `McpOAuth__TrustedProxy` to the address of the TLS reverse proxy. Set `McpOAuth__CertificatePath` to a persistent PKCS#12 file with an RSA signing and encryption key readable by the LabOps service account. Use `McpOAuth__CertificatePassword` if the file is password-protected. The reverse proxy must forward the HTTPS scheme. Keep the signing key and SQLite database across deployments.
+
+In Junctio, set the upstream URL to the HTTPS LabOps origin plus `/mcp`, select OAuth, leave the client ID and secret blank, and authorize with a LabOps operator account. LabOps permits dynamic registration for Junctio's upstream callback and restricts the resulting credentials to its MCP resource. Existing static agent tokens remain available.
+
+## Phone approvals
+
+The Android companion shows **Approve** and **Deny** in the notification tray on Android 12 or newer. The phone must have a screen lock. LabOps delivers pending manual requests through Firebase Cloud Messaging. The approval and audit trail live in LabOps.
+
+1. In Firebase, register an Android app with package ID `cc.wslp.labops`. Download its `google-services.json` to `mobile/android/app/`.
+2. On the LabOps server, enable the FCM API for that project and configure `MobilePush__FirebaseProjectId` with its project ID. Give the service Application Default Credentials authorized to send FCM messages for that project. For a service-account key file, set `GOOGLE_APPLICATION_CREDENTIALS` to its path and restrict it to the LabOps service account.
+3. Open `mobile/android` in Android Studio with the API 37 SDK. Build the APK with `gradlew.bat :app:assembleDebug` on Windows or `sh gradlew :app:assembleDebug` on Linux/macOS. Install `app/build/outputs/apk/debug/app-debug.apk`.
+4. In LabOps, open **Approvals → Approval devices** and create a pairing code. In **LabOps Approvals**, tap **Scan pairing QR code**, check the HTTPS address, and tap **Pair phone**. You can also enter the code and HTTPS address manually. Allow notifications when Android prompts you. Use the same web page to revoke a phone.
+
+Each notification represents one request. For a long request, tap the notification to read the full details in LabOps. Keep credentials and other secrets out of request reasons and arguments because short request details are included in the push.
+
+### Request a decision from n8n
+
+After your workflow determines that an update needs review, submit it with an HTTP Request node using the n8n LabOps token as bearer authentication. Use the incident UUID from `open_incident`. Save the same request UUID, target, and version information with that workflow execution.
+
+```json
+{
+  "requestId": "7bf8a6a2-fd38-4fe8-b28a-ee5979e42317",
+  "incidentId": "b0ef4ed6-049b-4494-a3b4-e38caede9e35",
+  "target": "immich",
+  "action": "apply-update",
+  "arguments": ["v1.2.3", "v1.2.4"],
+  "reason": "The v1.2.4 release notes mention a database migration."
+}
+```
+
+Send the JSON to `POST /api/external-approvals`. An identical retry returns the existing request. Use `GET /api/external-approvals/{requestId}` with the same token to read `Pending`, `Approved`, `Denied`, or `Expired`. An n8n Wait node can pause that specific execution between status reads. Pending requests expire in 24 hours. After approval, n8n checks that the saved update is still the one to apply and honors the maintenance window before calling Arcane.
+
+### Receive Hermes approval decisions
+
+Set `ApprovalWebhook__HermesUrl` to the exact callback URL reachable from LabOps. Use HTTPS for remote endpoints. The trusted private Hermes gateway may use HTTP. After creating an SSH action request, Hermes calls `register_webhook` (shown in Junctio as `lab_ops__register_webhook`) with UUIDs `registrationId` and `requestId`, the configured `url`, its signing `secret`, and `expiresUtc`. Reuse the same inputs on retry. Set the registration expiry to the earlier of the request expiry plus 15 minutes or one hour from now.
+
+LabOps sends one `ssh_action.decided` event using schema `homelab-ops/webhook/v1` for the registered request. The event reports an `approved`, `denied`, or `expired` decision. It is sent independently of execution, with `finishedUtc` and `outcome` set to null. Read execution status through `get_ssh_action_status`.
+
+Verify `X-Webhook-Signature-V2` against the lowercase hex HMAC-SHA256 of the UTF-8 `X-Webhook-Timestamp` header (Unix seconds), a period, and the raw request body. Use the UTF-8 signing secret as the key. A 2xx response consumes the registration. A 200 response with `{"status":"ignored"}` is logged as a contract error and is terminal. Other responses and network failures retry with backoff until expiry.
+
+Set `IncidentActors__HermesOAuthActor` to the authenticated Hermes OAuth actor identifier to display **Hermes** in the journal and authorize webhook registration for that identity.
+
+### Send approval alerts to Telegram
+
+Set `ApprovalTelegram__BotToken` and `ApprovalTelegram__ChatId` in the LabOps service's private environment file. Start a private chat with the bot before sending alerts. LabOps uses the HTTPS OAuth issuer for the review link, or `ApprovalTelegram__PublicUrl` if configured. In a private bot chat, Telegram messages include **Yes** and **No** buttons for short requests. LabOps accepts taps only from the configured Telegram account. Longer requests must be opened in LabOps for approval. Use a dedicated bot so LabOps can receive button taps without another client consuming them.
+
+After verifying Telegram delivery, clear `MobilePush__FirebaseProjectId` to stop sending approval notifications to the Android companion.

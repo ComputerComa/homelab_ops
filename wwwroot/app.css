@@ -103,3 +103,9 @@ body { margin: 0; color: #182235; background: #f5f7fb; }
 .token-controls { display: flex; align-items: center; gap: .5rem; flex-wrap: wrap; }
 .token-controls .form-control { width: min(100%, 22rem); }
 .issued-token input { max-width: 45rem; }
+
+html[data-bs-theme="dark"], [data-bs-theme="dark"] body { background: #151923; color: #e6ebf5; }
+[data-bs-theme="dark"] .page-heading p, [data-bs-theme="dark"] .record-meta { color: #adb9ce; }
+[data-bs-theme="dark"] .incident-link, [data-bs-theme="dark"] .back-link { color: #9bc5ff; }
+[data-bs-theme="dark"] .step-list li + li { border-color: #384359; }
+[data-bs-theme="dark"] #blazor-error-ui { background: #523a1a; }

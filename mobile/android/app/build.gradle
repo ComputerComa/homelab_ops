@@ -1,0 +1,45 @@
+plugins {
+    id 'com.android.application' version '9.5.1'
+}
+
+def firebaseFile = file('google-services.json')
+def firebase = firebaseFile.exists() ? new groovy.json.JsonSlurper().parse(firebaseFile) : null
+def firebaseApp = firebase?.client?.find {
+    it.client_info.android_client_info.package_name == 'cc.wslp.labops'
+}
+if (firebase != null && firebaseApp == null) {
+    throw new GradleException('Register cc.wslp.labops in Firebase and download its google-services.json.')
+}
+
+android {
+    namespace 'cc.wslp.labops'
+    compileSdk {
+        version = release(37) { minorApiLevel = 0 }
+    }
+
+    defaultConfig {
+        applicationId 'cc.wslp.labops'
+        minSdk 31
+        targetSdk 37
+        versionCode 3
+        versionName '0.2.1'
+        if (firebaseApp != null) {
+            resValue 'string', 'google_app_id', firebaseApp.client_info.mobilesdk_app_id
+            resValue 'string', 'gcm_defaultSenderId', firebase.project_info.project_number
+            resValue 'string', 'project_id', firebase.project_info.project_id
+            resValue 'string', 'google_api_key', firebaseApp.api_key[0].current_key
+        }
+    }
+
+    buildFeatures { resValues true }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}
+
+dependencies {
+    implementation 'com.google.android.gms:play-services-code-scanner:16.1.0'
+    implementation 'com.google.firebase:firebase-messaging:26.0.2'
+    implementation 'androidx.work:work-runtime:2.12.0'
+}

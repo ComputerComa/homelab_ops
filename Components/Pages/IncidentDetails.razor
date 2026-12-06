@@ -1,6 +1,7 @@
 @page "/incidents/{Id:guid}"
 @attribute [Authorize]
 @inject IncidentJournal Journal
+@inject IncidentActorNames ActorNames
 @inject ApprovalQueue Queue
 @inject NavigationManager Navigation
 
@@ -21,7 +22,7 @@ else
                 <RadzenBadge Text="@(resolution is null ? "Open" : "Resolved")"
                              BadgeStyle="@(resolution is null ? BadgeStyle.Warning : BadgeStyle.Success)" />
             </div>
-            <p>Opened by @incident.Actor · @FormatUtc(incident.OpenedUtc)</p>
+            <p>Opened by @ActorNames.Display(incident.Actor) · @FormatUtc(incident.OpenedUtc)</p>
         </div>
         <RadzenButton Text="Refresh" Icon="refresh" ButtonStyle="ButtonStyle.Light" Click="LoadAsync" />
     </div>
@@ -46,7 +47,7 @@ else
                     @foreach (var entry in entries)
                     {
                         <li @key="entry.Id">
-                            <div class="record-meta">@entry.Actor · @FormatUtc(entry.RecordedUtc)</div>
+                            <div class="record-meta">@ActorNames.Display(entry.Actor) · @FormatUtc(entry.RecordedUtc)</div>
                             <dl>
                                 <dt>Action</dt>
                                 <dd class="record-text">@entry.Action</dd>
@@ -83,7 +84,7 @@ else
     {
         <RadzenCard Variant="Variant.Outlined" class="incident-section">
             <h2>Resolution</h2>
-            <p class="record-meta">@resolution.Actor · @FormatUtc(resolution.RecordedUtc)</p>
+            <p class="record-meta">@ActorNames.Display(resolution.Actor) · @FormatUtc(resolution.RecordedUtc)</p>
             <p class="record-text">@resolution.Result</p>
         </RadzenCard>
     }

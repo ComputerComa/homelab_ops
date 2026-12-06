@@ -1,0 +1,102 @@
+@page "/approvals/devices"
+@attribute [Authorize]
+@attribute [ExcludeFromInteractiveRouting]
+@using System.Security.Claims
+@using System.Text.Json
+@using QRCoder
+@inject ApprovalDevices Devices
+@inject IConfiguration Configuration
+
+<PageTitle>Approval devices · Homelab Ops</PageTitle>
+
+<a class="back-link" href="/approvals">← Approvals</a>
+<div class="page-heading">
+    <div>
+        <h1>Approval devices</h1>
+        <p>Pair your phone to approve requests from the notification tray.</p>
+    </div>
+</div>
+
+@if (string.IsNullOrWhiteSpace(Configuration["MobilePush:FirebaseProjectId"]))
+{
+    <RadzenAlert AlertStyle="AlertStyle.Info">Configure Firebase on the server to deliver push notifications.</RadzenAlert>
+}
+
+<RadzenCard Variant="Variant.Outlined" class="journal-card">
+    <EditForm Model="Input" FormName="pair-device" method="post" OnSubmit="PairAsync">
+        <label for="device-name">Device name</label>
+        <InputText id="device-name" @bind-Value="Input.Label" maxlength="60" class="form-control mb-2" />
+        <RadzenButton Text="Create pairing code" ButtonType="ButtonType.Submit" />
+    </EditForm>
+    @if (pairingCode is not null)
+    {
+        <p class="mt-3">In LabOps Approvals, tap <strong>Scan pairing QR code</strong>, then confirm the server address. The code expires in five minutes and works once.</p>
+        @if (pairingQr is not null)
+        {
+            <img class="d-block mb-2" src="@pairingQr" width="240" height="240" alt="LabOps device pairing QR code" />
+        }
+        <p>For manual pairing, enter this code in the app.</p>
+        <code class="record-text">@pairingCode</code>
+    }
+</RadzenCard>
+
+@foreach (var device in devices)
+{
+    <RadzenCard Variant="Variant.Outlined" class="journal-card mt-2">
+        <EditForm Model="device" FormName="@($"revoke-{device.Id}")" method="post"
+                  OnSubmit="@(() => RevokeAsync(device.Id))">
+            <p>@device.Label · @(device.PushToken is null ? "Awaiting pairing" : "Paired")</p>
+            <RadzenButton Text="Revoke" ButtonType="ButtonType.Submit" ButtonStyle="ButtonStyle.Danger" />
+        </EditForm>
+    </RadzenCard>
+}
+
+@code {
+    [CascadingParameter] private HttpContext HttpContext { get; set; } = default!;
+    [SupplyParameterFromForm(FormName = "pair-device")] private DeviceInput Input { get; set; } = default!;
+    private List<ApprovalDevice> devices = [];
+    private string? pairingCode;
+    private string? pairingQr;
+    private string UserId => HttpContext.User.FindFirstValue(ClaimTypes.NameIdentifier)!;
+
+    protected override async Task OnInitializedAsync()
+    {
+        Input ??= new();
+        devices = await Devices.ListAsync(UserId);
+    }
+
+    private async Task PairAsync()
+    {
+        var label = Input.Label?.Trim();
+        if (label is null || label.Length is < 1 or > 60 || label.Any(char.IsControl))
+            return;
+
+        HttpContext.Response.Headers.CacheControl = "no-store";
+        pairingCode = await Devices.CreatePairingAsync(UserId, HttpContext.User.Identity!.Name!, label);
+        var request = HttpContext.Request;
+        if (request.IsHttps)
+        {
+            var payload = JsonSerializer.Serialize(new
+            {
+                type = "labops-pair-v1",
+                server = $"https://{request.Host}",
+                code = pairingCode
+            });
+            using var qrData = QRCodeGenerator.GenerateQrCode(payload, QRCodeGenerator.ECCLevel.M);
+            using var qr = new PngByteQRCode(qrData);
+            pairingQr = $"data:image/png;base64,{Convert.ToBase64String(qr.GetGraphic(5))}";
+        }
+        devices = await Devices.ListAsync(UserId);
+    }
+
+    private async Task RevokeAsync(Guid id)
+    {
+        await Devices.RevokeAsync(id, UserId);
+        devices = await Devices.ListAsync(UserId);
+    }
+
+    private sealed class DeviceInput
+    {
+        public string? Label { get; set; }
+    }
+}

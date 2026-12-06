@@ -8,6 +8,9 @@ namespace HomelabOps.Data;
 public class ApplicationDbContext(DbContextOptions<ApplicationDbContext> options) : IdentityDbContext<ApplicationUser>(options)
 {
     public DbSet<ApprovalRequest> ApprovalRequests => Set<ApprovalRequest>();
+    public DbSet<ApprovalCallback> ApprovalCallbacks => Set<ApprovalCallback>();
+    public DbSet<ApprovalDevice> ApprovalDevices => Set<ApprovalDevice>();
+    public DbSet<ApprovalDelivery> ApprovalDeliveries => Set<ApprovalDelivery>();
     public DbSet<AgentCredential> AgentCredentials => Set<AgentCredential>();
     public DbSet<Incident> Incidents => Set<Incident>();
     public DbSet<IncidentEntry> IncidentEntries => Set<IncidentEntry>();
@@ -20,6 +23,19 @@ public class ApplicationDbContext(DbContextOptions<ApplicationDbContext> options
         approvals.HasOne<Incident>().WithMany().HasForeignKey(item => item.IncidentId).OnDelete(DeleteBehavior.Restrict);
         approvals.Property(item => item.State).HasConversion<string>();
         approvals.HasIndex(item => new { item.State, item.RequestedUtc });
+
+        builder.Entity<ApprovalTelegramSetting>().ToTable("ApprovalTelegramSettings");
+        var callbacks = builder.Entity<ApprovalCallback>();
+        callbacks.HasIndex(item => item.RequestId).IsUnique();
+        callbacks.HasIndex(item => item.ExpiresUtc);
+        callbacks.HasOne<ApprovalRequest>().WithMany().HasForeignKey(item => item.RequestId);
+        var devices = builder.Entity<ApprovalDevice>();
+        devices.HasIndex(device => device.SecretHash).IsUnique();
+        devices.HasOne<ApplicationUser>().WithMany().HasForeignKey(device => device.UserId);
+        var deliveries = builder.Entity<ApprovalDelivery>();
+        deliveries.HasKey(delivery => new { delivery.DeviceId, delivery.RequestId });
+        deliveries.HasOne<ApprovalDevice>().WithMany().HasForeignKey(delivery => delivery.DeviceId);
+        deliveries.HasOne<ApprovalRequest>().WithMany().HasForeignKey(delivery => delivery.RequestId);
 
         var agents = builder.Entity<AgentCredential>();
         agents.HasKey(agent => agent.Name);
