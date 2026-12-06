@@ -16,6 +16,38 @@ public sealed class IncidentJournal(IDbContextFactory<ApplicationDbContext> cont
             .ToListAsync(ct);
     }
 
+    public async Task<List<IncidentListItem>> ListOpenAsync(int offset, int count, CancellationToken ct)
+    {
+        await using var db = await contexts.CreateDbContextAsync(ct);
+        return await db.Incidents.AsNoTracking()
+            .Where(incident => !incident.Entries.Any(entry => entry.Section == IncidentSection.Resolution))
+            .OrderByDescending(incident => incident.OpenedUtc)
+            .ThenBy(incident => incident.Id)
+            .Skip(offset).Take(count)
+            .Select(incident => new IncidentListItem(incident.Id, incident.Title, incident.Actor, incident.OpenedUtc, false))
+            .ToListAsync(ct);
+    }
+
+    public async Task<(Incident Incident, bool Resolved, List<IncidentEntry> Entries)?> ReadAsync(
+        Guid id, long afterEntryId, int count, CancellationToken ct)
+    {
+        await using var db = await contexts.CreateDbContextAsync(ct);
+        var header = await db.Incidents.AsNoTracking().Where(incident => incident.Id == id)
+            .Select(incident => new
+            {
+                Incident = incident,
+                Resolved = incident.Entries.Any(entry => entry.Section == IncidentSection.Resolution)
+            })
+            .SingleOrDefaultAsync(ct);
+        if (header is null)
+            return null;
+
+        var entries = await db.IncidentEntries.AsNoTracking()
+            .Where(entry => entry.IncidentId == id && entry.Id > afterEntryId)
+            .OrderBy(entry => entry.Id).Take(count).ToListAsync(ct);
+        return (header.Incident, header.Resolved, entries);
+    }
+
     public async Task<Incident?> FindAsync(Guid id, CancellationToken ct = default)
     {
         await using var db = await contexts.CreateDbContextAsync(ct);
