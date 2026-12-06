@@ -37,9 +37,13 @@ For n8n, configure the MCP Client node, or the MCP Client Tool node for an AI wo
 
 | MCP tool | Arguments |
 | --- | --- |
+| `list_open_incidents` | Optional `offset`, `limit` |
+| `get_incident` | `incidentId` (UUID), optional `afterEntryId`, `limit` |
 | `open_incident` | `incidentId` (UUID), `title`, `summary` |
 | `append_incident_step` | `incidentId`, `operationId` (UUID), `section` (Investigation, Remediation, or Verification), `action`, `result` |
 | `resolve_incident` | `incidentId`, `operationId` (UUID), `summary` |
+
+The read tools default to 20 results per page and accept limits from 1 to 50. Continue with `nextOffset` for open incidents or `nextAfterEntryId` for incident entries.
 
 Generate an incident UUID before opening it and an operation UUID for each step or resolution. Persist these IDs in the workflow and reuse them with the original arguments when retrying. An identical retry returns the original record ID. Reusing an ID with different content returns a tool error.
 
